@@ -110,7 +110,7 @@ class ProductController
     }
 }
 ```
-
+**Note on HTTP Methods:** Orbiit Router supports all HTTP verbs. When using native HTML forms (which only support GET/POST), you can easily implement "Method Spoofing" by passing the intended method through a hidden field or header and injecting it into the dispatch method.
 
 #### Implement a Middleware
 ```php
@@ -201,7 +201,7 @@ When using `loadController`, ensure the namespace matches your `composer.json` P
 ## Testing & Quality (Testes e Qualidade)
 
 • **Pest PHP:** 100% automated test coverage.
-• **PHPStan:** Level 9 static analysis for maximum safety.
+• **PHPStan:** Level 8 static analysis for maximum safety.
 
 ## Credits (Créditos)
 - [icordeiro](https://github.com/icordeiro) (Developer)

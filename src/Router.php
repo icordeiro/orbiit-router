@@ -36,6 +36,9 @@ class Router
     /** @var Pipeline The middleware execution engine */
     private Pipeline $pipeline;
 
+    /** @var \Closure|null Custom service resolver for DI Containers */
+    private ?\Closure $resolver = null;
+
     /**
      * @param string $baseUrl The root URL of the application.
      * @param Pipeline|null $pipeline Optional custom pipeline injection.
@@ -94,7 +97,7 @@ class Router
                 $routePath = '/' . ltrim($route->path, '/');
                 $path = $prefix . $routePath;
 
-                $middlewares = array_merge($groupData->middlewares ?? [], $route->middlewares ?? []);
+                $middlewares = array_merge($groupData->middlewares ?? [], $route->middlewares);
 
                 if ($route->name) {
                     $this->namedRoutes[$route->name] = $path;
@@ -199,11 +202,8 @@ class Router
             if (is_array($handler) && is_string($handler[0])) {
                 [$className, $method] = $handler;
 
-                if (!class_exists($className)) {
-                    throw new ControllerNotFoundException("Controller class '{$className}' not found.");
-                }
+                $instance = $this->resolveController($className);
 
-                $instance = new $className();
                 return $instance->{$method}(...$processedParams);
             }
 
@@ -211,5 +211,30 @@ class Router
         };
 
         return $this->pipeline->execute($_SERVER, $middlewares, $controllerAction);
+    }
+
+    /**
+     * Sets a custom service resolver (DI Container).
+     * This allows the router to delegate controller instantiation to an external container.
+     */
+    public function setResolver(\Closure $resolver): void
+    {
+        $this->resolver = $resolver;
+    }
+
+    /**
+     * Resolves the controller instance.
+     */
+    private function resolveController(string $controllerClass): object
+    {
+        if ($this->resolver) {
+            return ($this->resolver)($controllerClass);
+        }
+
+        if (!class_exists($controllerClass)) {
+            throw new ControllerNotFoundException("Controller class [{$controllerClass}] not found.");
+        }
+
+        return new $controllerClass();
     }
 }
