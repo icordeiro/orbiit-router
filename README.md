@@ -108,7 +108,7 @@ class AuthMiddleware implements MiddlewareInterface
 ```php
 require "vendor/autoload.php";
 
-$router = new Orbiit\Router\Router("[https://yourdomain.com](https://yourdomain.com)");
+$router = new Orbiit\Router\Router("https://yourdomain.com");
 $router->setNamespace('App\Controllers');
 $router->loadController('DashboardController');
 
@@ -124,5 +124,5 @@ echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
 - [icordeiro](https://github.com/icordeiro) (Developer)
 
 ## License
-The MIT License (MIT). Please see [License File](https://github.com/icordeiro/LICENSE) for more
+The MIT License (MIT). Please see [License File](https://github.com/icordeiro/orbiit-router/LICENSE) for more
 information.

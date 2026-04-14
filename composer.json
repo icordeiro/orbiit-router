@@ -1,12 +1,11 @@
 {
     "name": "orbiit/router",
-    "description": "Um roteador PHP 8.5+ moderno, leve e focado em atributos e performance.",
+    "description": "A modern, lightweight PHP 8.5+ router focused on features and performance.",
     "type": "library",
     "license": "MIT",
     "authors": [
         {
-            "name": "Israel Cordeiro",
-            "email": "seu@email.com"
+            "name": "icordeiro"
         }
     ],
     "require": {
