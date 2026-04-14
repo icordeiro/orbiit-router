@@ -5,6 +5,7 @@
 
 ###### Modern, fast and type-safe. The Orbiit Router is a PHP routing component built for high-performance SaaS and Retail applications. Leverages the power of native **PHP 8.5 Attributes** to provide a clean, declarative way to manage your application's flow.
 
+
 Moderno, rápido e tipado. O Orbiit Router é um componente de rotas PHP construído para aplicações SaaS e Varejo de alta performance. Aproveita o poder dos **Attributes nativos do PHP 8.5** para fornecer uma maneira limpa e declarativa de gerenciar o fluxo da sua aplicação.
 
 ---
@@ -50,9 +51,7 @@ RewriteRule ^(.*)$ index.php?route=/$1 [L,QSA]
 #### Nginx
 ```nginxconfig
 location / {
-  if ($script_filename !~ "-f"){
-    rewrite ^(.*)$ /index.php?route=/$1 break;
-  }
+    try_files $uri $uri/ /index.php?route=$uri&$args;
 }
 ```
 ## Quick Start (Início Rápido)
@@ -75,12 +74,43 @@ class DashboardController
     }
 
     #[Route(path: '/user/{id}', method: Method::DELETE)]
-    public function delete(int $id): string 
+    public function delete(int $id): string // The 'id' is automatically cast to int!
     {
         return "User {$id} deleted!";
     }
 }
 ```
+#### RESTFul Example
+```php
+#[Group(prefix: '/api/v1/products')]
+class ProductController 
+{
+    #[Route(path: '/', method: Method::GET)]
+    public function list(): array 
+    {
+        return ['product1', 'product2']; // List all
+    }
+
+    #[Route(path: '/', method: Method::POST)]
+    public function store(): string 
+    {
+        return "Product created successfully!";
+    }
+
+    #[Route(path: '/{id}', method: Method::PUT)]
+    public function update(int $id): string 
+    {
+        return "Product {$id} updated!";
+    }
+
+    #[Route(path: '/{id}', method: Method::DELETE)]
+    public function destroy(int $id): string 
+    {
+        return "Product {$id} removed!";
+    }
+}
+```
+
 
 #### Implement a Middleware
 ```php
@@ -97,10 +127,15 @@ class AuthMiddleware implements MiddlewareInterface
      */
     public function handle(mixed $request, callable $next): mixed 
     {
-        // Logic before the controller
-        $response = $next($request);
-        // Logic after the controller
-        return $response;
+        // Example: Simple Token Validation
+        $token = $request['HTTP_AUTHORIZATION'] ?? null;
+        
+        if (!$token || $token !== 'your-secret-token') {
+            http_response_code(401);
+            return "Unauthorized Access";
+        }
+
+        return $next($request);
     }
 }
 ```
@@ -112,8 +147,56 @@ $router = new Orbiit\Router\Router("https://yourdomain.com");
 $router->setNamespace('App\Controllers');
 $router->loadController('DashboardController');
 
-echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
+try {
+    echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
+} catch (\Exception $e) {
+    http_response_code(404);
+    echo $e->getMessage();
+}
 ```
+## 🛠 Advanced Error Handling
+
+Orbiit Router throws specialized exceptions, allowing you to catch specific errors and provide custom responses (like stylized 404 pages or JSON logs for your POS terminals).
+
+```php
+use Orbiit\Router\Exceptions\{
+    RouteNotFoundException, 
+    MethodNotAllowedException, 
+    MiddlewareException
+};
+
+try {
+    echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
+} catch (RouteNotFoundException $e) {
+    // Handle 404 Not Found
+    http_response_code(404);
+    echo "Custom 404: The requested resource does not exist.";
+} catch (MethodNotAllowedException $e) {
+    // Handle 405 Method Not Allowed (e.g., calling POST on a GET route)
+    http_response_code(405);
+    echo "Custom 405: Method not allowed for this route.";
+} catch (MiddlewareException $e) {
+    // Handle Security or Pipeline failures
+    http_response_code(403);
+    error_log("Security Alert: " . $e->getMessage());
+    echo "Access Denied: Security policy violation.";
+} catch (\Throwable $e) {
+    // Catch-all for internal server errors
+    http_response_code(500);
+    echo "Internal Server Error: " . $e->getMessage();
+}
+```
+
+## 💡 Pro Tips
+
+### 1. Always implement the Interface
+Ensure your middlewares implement `Orbiit\Router\Contracts\MiddlewareInterface`. If they don't, the `Pipeline` will throw a `MiddlewareException`.
+
+### 2. Dependency Injection
+The `$next` parameter in your middleware is a `callable`. To continue the request flow, you **must** return `$next($request)`.
+
+### 3. Namespace Auto-discovery
+When using `loadController`, ensure the namespace matches your `composer.json` PSR-4 configuration.
 
 ## Testing & Quality (Testes e Qualidade)
 

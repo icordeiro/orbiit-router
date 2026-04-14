@@ -6,6 +6,7 @@ namespace Orbiit\Router;
 
 use Orbiit\Router\Contracts\MiddlewareInterface;
 use Orbiit\Router\Exceptions\ControllerNotFoundException;
+use Orbiit\Router\Exceptions\MiddlewareException;
 
 /**
  * Middleware Pipeline
@@ -18,14 +19,14 @@ use Orbiit\Router\Exceptions\ControllerNotFoundException;
  */
 class Pipeline
 {
-    /**
+/**
      * Executes the chain of middlewares and finally the controller handler.
      *
      * @param mixed $request The incoming request.
      * @param array<int, string|MiddlewareInterface> $middlewares
      * @param callable $core The final handler (controller action).
      * @return mixed The final response.
-     * @throws ControllerNotFoundException If a middleware is invalid or not found.
+     * @throws MiddlewareException If a middleware is invalid or not found.
      */
     public function execute(mixed $request, array $middlewares, callable $core): mixed
     {
@@ -49,7 +50,7 @@ class Pipeline
      *
      * @param string|MiddlewareInterface $middleware
      * @return MiddlewareInterface
-     * @throws ControllerNotFoundException
+     * @throws MiddlewareException
      */
     private function resolveMiddleware(string|MiddlewareInterface $middleware): MiddlewareInterface
     {
@@ -64,9 +65,11 @@ class Pipeline
                 return $instance;
             }
 
-            throw new ControllerNotFoundException("Middleware '{$middleware}' must implement MiddlewareInterface.");
+            // Fix: Clear and technical message in English
+            throw new MiddlewareException("Middleware [{$middleware}] must implement MiddlewareInterface.");
         }
 
-        throw new ControllerNotFoundException("Middleware class '{$middleware}' not found.");
+        // Fix: Clear message for missing class
+        throw new MiddlewareException("Middleware class [{$middleware}] not found.");
     }
 }
