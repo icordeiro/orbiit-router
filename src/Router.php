@@ -164,10 +164,6 @@ class Router
         $uri = '/' . trim((string) $path, '/');
         $method = strtoupper($method);
 
-        if (!empty($this->routes[$method])) {
-            print_r(array_column($this->routes[$method], 'path'));
-        }
-
         if (!isset($this->routes[$method])) {
             throw new MethodNotAllowedException("HTTP method {$method} is not supported.");
         }
