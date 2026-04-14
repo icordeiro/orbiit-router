@@ -195,6 +195,11 @@ class Router
     public function execute(mixed $handler, array $middlewares, array $params): mixed
     {
         $controllerAction = function ($request) use ($handler, $params) {
+            $processedParams = array_map(
+                fn($v) => is_numeric($v) ? $v + 0 : $v,
+                $params
+            );
+
             if (is_array($handler) && is_string($handler[0])) {
                 [$className, $method] = $handler;
 
@@ -203,10 +208,10 @@ class Router
                 }
 
                 $instance = new $className();
-                return $instance->$method(...$params);
+                return $instance->{$method}(...$processedParams);
             }
 
-            return $handler(...$params);
+            return $handler(...$processedParams);
         };
 
         return $this->pipeline->execute($_SERVER, $middlewares, $controllerAction);
