@@ -1,0 +1,16 @@
+# Composer
+/vendor/
+composer.lock
+
+# IDEs (MacOS/VSCode/JetBrains)
+.idea/
+.vscode/
+.DS_Store
+
+# Testing & Tools
+.phpunit.result.cache
+.phpstan.cache/
+/tests/temp/
+
+# Environment
+.env

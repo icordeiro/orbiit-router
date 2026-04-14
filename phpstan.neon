@@ -1,0 +1,21 @@
+parameters:
+    # Level 8 provides a strong type-safety check, ideal for modern libraries
+    level: 8
+    
+    # Directories to be analyzed
+    paths:
+        - src
+        - tests
+
+    # Errors to ignore (Adjust if you use specific dynamic patterns)
+    ignoreErrors:
+        # Example: if reflection properties are flagged as unused
+        # - '#Property .*Pipeline::\$pipeline is never read, only written#'
+          - '#Access to an undefined property PHPUnit\\Framework\\TestCase::\$router#'
+
+    # Exclude third-party code
+    excludePaths:
+        - vendor
+
+    # Treat PHPDoc types as certain (useful for our Enterprise-level DocBlocks)
+    treatPhpDocTypesAsCertain: false
