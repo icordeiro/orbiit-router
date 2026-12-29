@@ -29,6 +29,10 @@ The Orbiit Router was designed to overcome the limitations of centralized routin
 
 ---
 
+## Modo estrito · proposta 1.2
+
+Para ativar as correções de tipos, rotas de grupos e respostas 405, use `new Router(strictRouting: true)`. O construtor sem essa opção mantém a resolução legada. Consulte o [guia de migração](docs/roteamento-estrito.md) e o [exemplo JSON](example/index.php). O comando abaixo instala a versão publicada no Packagist. Para testar o candidato, use o código deste checkout.
+
 ## Installation (Instalação)
 
 Orbiit Router is available via Composer:
@@ -110,82 +114,15 @@ class ProductController
     }
 }
 ```
-**Note on HTTP Methods:** Orbiit Router supports all HTTP verbs. When using native HTML forms (which only support GET/POST), you can easily implement "Method Spoofing" by passing the intended method through a hidden field or header and injecting it into the dispatch method.
+**HTTP methods.** Use the HTTP verb supplied by the server. Supported methods are defined in `src/Enums/Method.php`. HEAD and OPTIONS need explicit routes.
 
-#### Implement a Middleware
-```php
-use Orbiit\Router\Contracts\MiddlewareInterface;
+#### Middleware and controller resolution
 
-class AuthMiddleware implements MiddlewareInterface
-{
-    /**
-     * Handle the incoming request.
-     *
-     * @param mixed    $request The request object or data.
-     * @param callable $next The next middleware or the controller action.
-     * @return mixed   The response generated.
-     */
-    public function handle(mixed $request, callable $next): mixed 
-    {
-        // Example: Simple Token Validation
-        $token = $request['HTTP_AUTHORIZATION'] ?? null;
-        
-        if (!$token || $token !== 'your-secret-token') {
-            http_response_code(401);
-            return "Unauthorized Access";
-        }
+Use `new Pipeline(resolver: $resolveMiddleware)` for middleware construction and `$router->setResolver($resolveController)` for controllers. The two callbacks are independent. Middleware may stop the request by returning a response instead of invoking `$next`. Keep business authorization in the application.
 
-        return $next($request);
-    }
-}
-```
 #### Dispatch
-```php
-require "vendor/autoload.php";
 
-$router = new Orbiit\Router\Router("https://yourdomain.com");
-$router->setNamespace('App\Controllers');
-$router->loadController('DashboardController');
-
-try {
-    echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
-} catch (\Exception $e) {
-    http_response_code(404);
-    echo $e->getMessage();
-}
-```
-## 🛠 Advanced Error Handling
-
-Orbiit Router throws specialized exceptions, allowing you to catch specific errors and provide custom responses (like stylized 404 pages or JSON logs for your POS terminals).
-
-```php
-use Orbiit\Router\Exceptions\{
-    RouteNotFoundException, 
-    MethodNotAllowedException, 
-    MiddlewareException
-};
-
-try {
-    echo $router->dispatch($_SERVER['REQUEST_URI'], $_SERVER['REQUEST_METHOD']);
-} catch (RouteNotFoundException $e) {
-    // Handle 404 Not Found
-    http_response_code(404);
-    echo "Custom 404: The requested resource does not exist.";
-} catch (MethodNotAllowedException $e) {
-    // Handle 405 Method Not Allowed (e.g., calling POST on a GET route)
-    http_response_code(405);
-    echo "Custom 405: Method not allowed for this route.";
-} catch (MiddlewareException $e) {
-    // Handle Security or Pipeline failures
-    http_response_code(403);
-    error_log("Security Alert: " . $e->getMessage());
-    echo "Access Denied: Security policy violation.";
-} catch (\Throwable $e) {
-    // Catch-all for internal server errors
-    http_response_code(500);
-    echo "Internal Server Error: " . $e->getMessage();
-}
-```
+The [runnable example](example/index.php) maps missing routes to 404 and known paths with unsupported methods to 405. In strict mode, send the allowed methods supplied by the exception in the HTTP Allow header. Unexpected failures get a generic 500 response. Do not expose exception messages in public responses.
 
 ## 💡 Pro Tips
 
@@ -200,8 +137,12 @@ When using `loadController`, ensure the namespace matches your `composer.json` P
 
 ## Testing & Quality (Testes e Qualidade)
 
-• **Pest PHP:** 100% automated test coverage.
-• **PHPStan:** Level 8 static analysis for maximum safety.
+Run the test suite and static analysis from the project root.
+
+```bash
+composer install
+composer check
+```
 
 ## Credits (Créditos)
 - [icordeiro](https://github.com/icordeiro) (Developer)

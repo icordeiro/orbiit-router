@@ -4,11 +4,21 @@ declare(strict_types=1);
 
 namespace Orbiit\Router\Exceptions;
 
-/**
- * Exception thrown when the URI exists but does not support the HTTP verb used.
- */
-class MethodNotAllowedException extends RouterException 
+class MethodNotAllowedException extends RouterException
 {
-    /** @var int */
-    protected $code = 405;
+    /** @param list<string> $allowedMethods */
+    public function __construct(
+        string $message = '',
+        int $code = 405,
+        ?\Throwable $previous = null,
+        private readonly array $allowedMethods = [],
+    ) {
+        parent::__construct($message, $code, $previous);
+    }
+
+    /** @return list<string> */
+    public function getAllowedMethods(): array
+    {
+        return $this->allowedMethods;
+    }
 }

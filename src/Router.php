@@ -8,11 +8,11 @@ use Orbiit\Router\Attributes\{Route, Group};
 use Orbiit\Router\Exceptions\{
     RouteNotFoundException,
     MethodNotAllowedException,
-    ForbiddenException,
     ControllerNotFoundException
 };
 use Orbiit\Router\Enums\Method;
 use ReflectionClass;
+use ReflectionMethod;
 
 /**
  * Orbiit Router Engine
@@ -24,7 +24,7 @@ use ReflectionClass;
  */
 class Router
 {
-    /** @var array<string, mixed> */
+    /** @var array<string, list<array{arguments: ?RouteArguments, path: string, regex: string, handler: mixed, middlewares: array<int, string>}>> */
     private array $routes = [];
 
     /** @var array<string, string> Map of name => path */
@@ -45,7 +45,8 @@ class Router
      */
     public function __construct(
         private string $baseUrl = "http://localhost:8000",
-        ?Pipeline $pipeline = null
+        ?Pipeline $pipeline = null,
+        private readonly bool $strictRouting = false,
     ) {
 
         $this->pipeline = $pipeline ?? new Pipeline();
@@ -74,19 +75,27 @@ class Router
         $fullPath = $namespace . '\\' . $className;
 
         if (!class_exists($fullPath)) {
+            if ($this->strictRouting) {
+                throw new ControllerNotFoundException($fullPath);
+            }
             return;
         }
 
         $reflection = new ReflectionClass($fullPath);
+        if ($this->strictRouting) {
+            $fullPath = $reflection->getName();
+        }
 
         $groupAttr = $reflection->getAttributes(Group::class)[0] ?? null;
         $groupData = $groupAttr?->newInstance();
 
         foreach ($reflection->getMethods() as $method) {
-            $attributes = $method->getAttributes();
+            $attributes = $this->strictRouting
+                ? $method->getAttributes(Route::class, \ReflectionAttribute::IS_INSTANCEOF)
+                : $method->getAttributes();
 
             foreach ($attributes as $attr) {
-                if ($attr->getName() !== Route::class && !str_ends_with($attr->getName(), '\Route')) {
+                if (!$this->strictRouting && $attr->getName() !== Route::class && !str_ends_with($attr->getName(), '\Route')) {
                     continue;
                 }
 
@@ -96,14 +105,19 @@ class Router
                 $prefix = $groupData ? rtrim($groupData->prefix, '/') : '';
                 $routePath = '/' . ltrim($route->path, '/');
                 $path = $prefix . $routePath;
+                if ($this->strictRouting) {
+                    if (!$method->isPublic() || $method->isAbstract()) {
+                        throw new \LogicException("Route '$path' must target a public concrete method.");
+                    }
+                    $path = rtrim($path, '/') ?: '/';
+                }
 
                 $middlewares = array_merge($groupData->middlewares ?? [], $route->middlewares);
 
+                $this->addRoute($route->method, $path, [$fullPath, $method->getName()], $middlewares, $method);
                 if ($route->name) {
                     $this->namedRoutes[$route->name] = $path;
                 }
-
-                $this->addRoute($route->method, $path, [$fullPath, $method->getName()], $middlewares);
             }
         }
     }
@@ -124,7 +138,22 @@ class Router
 
         $path = $this->namedRoutes[$name];
 
-        // Substitui os {param} pelos valores do array $params
+        if ($this->strictRouting) {
+            $path = preg_replace_callback('/\{(\w+)\}/', static function (array $match) use ($params): string {
+                $value = $params[$match[1]] ?? null;
+                if (!is_string($value) && !is_int($value) && !is_float($value)) {
+                    throw new \InvalidArgumentException("Missing or invalid parameter '{$match[1]}'.");
+                }
+                $value = (string) $value;
+                if (in_array($value, ['', '.', '..'], true) || strpbrk($value, "/\\") !== false
+                    || preg_match('/[\x00-\x1f\x7f]/', $value) || !preg_match('//u', $value)) {
+                    throw new \InvalidArgumentException("Invalid path segment '{$match[1]}'.");
+                }
+                return rawurlencode($value);
+            }, $path);
+            return rtrim($this->baseUrl, '/') . $path;
+        }
+
         foreach ($params as $key => $value) {
             $path = str_replace("{{$key}}", (string)$value, $path);
         }
@@ -138,7 +167,7 @@ class Router
      * @param string|array<int, string>|\Closure $handler
      * @param array<int, string> $middlewares
      */
-    private function addRoute(Method $method, string $path, mixed $handler, array $middlewares): void
+    private function addRoute(Method $method, string $path, mixed $handler, array $middlewares, ReflectionMethod $action): void
     {
         // Garante que o path comece com / e não termine com / (a menos que seja a raiz)
         $path = '/' . ltrim(trim($path), '/');
@@ -147,8 +176,9 @@ class Router
         $regex = preg_quote($path, '#');
         $regex = preg_replace('/\\\{(\w+)\\\}/', '(?P<$1>[^/]+)', $regex);
 
-        // Acessamos o ->value do Enum para usar como chave do array
+        $arguments = $this->strictRouting ? RouteArguments::compile($path, $action) : null;
         $this->routes[$method->value][] = [
+            'arguments' => $arguments,
             'path' => $path,
             'regex' => "#^" . $regex . "$#u",
             'handler' => $handler,
@@ -161,29 +191,77 @@ class Router
      */
     public function dispatch(string $uri, string $method): mixed
     {
+        if ($this->strictRouting && (str_starts_with($uri, '//') || preg_match('/[\x00-\x1f\x7f]/', $uri))) {
+            throw new RouteNotFoundException();
+        }
         $parsedUrl = parse_url($uri, PHP_URL_PATH);
         $path = is_string($parsedUrl) ? $parsedUrl : '/';
 
+        if ($this->strictRouting) {
+            if ($parsedUrl === false || preg_match('/%(?![a-f0-9]{2})|%2f|%5c/i', $path)) {
+                throw new RouteNotFoundException();
+            }
+            $path = rawurldecode($path);
+            if (preg_match('~[\x00-\x1f\x7f\\\\]|(?:^|/)\.{1,2}(?:/|$)~', $path)) {
+                throw new RouteNotFoundException();
+            }
+        }
         $uri = '/' . trim((string) $path, '/');
         $method = strtoupper($method);
 
-        if (!isset($this->routes[$method])) {
+        if (!$this->strictRouting && !isset($this->routes[$method])) {
             throw new MethodNotAllowedException("HTTP method {$method} is not supported.");
         }
 
-        foreach ($this->routes[$method] as $route) {
-            if (preg_match($route['regex'], $uri, $matches)) {
-                $params = array_filter($matches, fn($key) => !is_int($key), ARRAY_FILTER_USE_KEY);
-
-                return $this->execute(
-                    $route['handler'],
-                    array_values($route['middlewares']),
-                    $params
-                );
+        foreach ($this->routes[$method] ?? [] as $route) {
+            $params = $this->match($route, $uri);
+            if ($params !== null) {
+                return $this->execute($route['handler'], array_values($route['middlewares']), $params);
             }
         }
 
-        throw new RouteNotFoundException("Route '{$uri}' not found for method '{$method}'.");
+        if (!$this->strictRouting) {
+            throw new RouteNotFoundException("Route '{$uri}' not found for method '{$method}'.");
+        }
+        $allowed = $this->allowedMethods($uri, $method);
+        if ($allowed !== []) {
+            throw new MethodNotAllowedException("Method not allowed.", allowedMethods: $allowed);
+        }
+        throw new RouteNotFoundException();
+    }
+
+    /**
+     * @param array{regex: string, arguments: ?RouteArguments} $route
+     * @return array<string, string|int|float>|null
+     */
+    private function match(array $route, string $uri): ?array
+    {
+        if (!preg_match($route['regex'], $uri, $matches)) {
+            return null;
+        }
+        if ($route['arguments'] !== null) {
+            return $route['arguments']->bind($matches);
+        }
+        return array_filter($matches, 'is_string', ARRAY_FILTER_USE_KEY);
+    }
+
+    /** @return list<string> */
+    private function allowedMethods(string $uri, string $method): array
+    {
+        // Only scan other verbs after a miss. Do not resolve or run handlers.
+        $allowed = [];
+        foreach ($this->routes as $verb => $routes) {
+            if ($verb === $method) {
+                continue;
+            }
+            foreach ($routes as $route) {
+                if ($this->match($route, $uri) !== null) {
+                    $allowed[] = $verb;
+                    break;
+                }
+            }
+        }
+        return $allowed;
     }
 
     /**
@@ -194,7 +272,7 @@ class Router
     public function execute(mixed $handler, array $middlewares, array $params): mixed
     {
         $controllerAction = function ($request) use ($handler, $params) {
-            $processedParams = array_map(
+            $processedParams = $this->strictRouting ? $params : array_map(
                 fn($v) => is_numeric($v) ? $v + 0 : $v,
                 $params
             );

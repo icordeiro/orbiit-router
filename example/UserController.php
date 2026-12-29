@@ -1,22 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Controllers;
 
 use Orbiit\Router\Attributes\Route;
-use Orbiit\Router\Enums\Method;
 
-class UserController
+final class UserController
 {
-    #[Route('/user/{id}', Method::GET)]
-    public function show(string $id): void
+    /** @return array{id: string} */
+    #[Route('/user/{id}', name: 'user.show')]
+    public function show(string $id): array
     {
-        echo "<h1>User Profile</h1>";
-        echo "Displaying data for User ID: " . htmlspecialchars($id);
-    }
-
-    #[Route('/user/{id}/edit', Method::POST)]
-    public function update(string $id): void
-    {
-        echo "Updating user " . $id;
+        return ['id' => $id];
     }
 }

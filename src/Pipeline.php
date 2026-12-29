@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Orbiit\Router;
 
 use Orbiit\Router\Contracts\MiddlewareInterface;
-use Orbiit\Router\Exceptions\ControllerNotFoundException;
+use Closure;
 use Orbiit\Router\Exceptions\MiddlewareException;
 
 /**
@@ -19,7 +19,16 @@ use Orbiit\Router\Exceptions\MiddlewareException;
  */
 class Pipeline
 {
-/**
+    /** @var (Closure(string): mixed)|null */
+    private ?Closure $resolver = null;
+
+    /** @param (Closure(string): mixed)|null $resolver */
+    public function __construct(?Closure $resolver = null)
+    {
+        $this->resolver = $resolver;
+    }
+
+    /**
      * Executes the chain of middlewares and finally the controller handler.
      *
      * @param mixed $request The incoming request.
@@ -58,18 +67,17 @@ class Pipeline
             return $middleware;
         }
 
-        if (class_exists($middleware)) {
+        if ($this->resolver !== null) {
+            $instance = ($this->resolver)($middleware);
+        } elseif (class_exists($middleware)) {
             $instance = new $middleware();
-
-            if ($instance instanceof MiddlewareInterface) {
-                return $instance;
-            }
-
-            // Fix: Clear and technical message in English
-            throw new MiddlewareException("Middleware [{$middleware}] must implement MiddlewareInterface.");
+        } else {
+            throw new MiddlewareException("Middleware class [{$middleware}] not found.");
         }
 
-        // Fix: Clear message for missing class
-        throw new MiddlewareException("Middleware class [{$middleware}] not found.");
+        if (!$instance instanceof MiddlewareInterface) {
+            throw new MiddlewareException("Middleware [{$middleware}] must implement MiddlewareInterface.");
+        }
+        return $instance;
     }
 }
